@@ -8,7 +8,8 @@
 --   2. AbpUsers.LastPasswordChangeTime          datetime2 NULL ← cần BACKFILL
 --   3. AbpUsers.LastFailedLoginAttemptTime      datetime2 NULL
 --   4. Bảng tenantBranding                      (27 cột)
---   5. 9 row đóng dấu vào __EFMigrationsHistory
+--   5. 10 row (InitialBaseline + 9 migration) đóng dấu vào __EFMigrationsHistory
+--   6. AbpUsers.PreviousPasswordHashes nvarchar(max) NULL
 --
 -- KHÔNG đụng: AbpSettings (chỉ là row key-value, không đổi schema),
 --             không ALTER COLUMN, không DROP, không rebuild bảng nào.
@@ -203,7 +204,17 @@ END
 ELSE PRINT '[5] tenantBranding đã có — bỏ qua.';
 
 -- =============================================================================
--- BƯỚC 6 — Đóng dấu 8 migration còn lại
+-- BƯỚC 6 — AbpUsers.PreviousPasswordHashes (lịch sử mật khẩu quản trị)
+-- =============================================================================
+IF COL_LENGTH('dbo.AbpUsers', 'PreviousPasswordHashes') IS NULL
+BEGIN
+    ALTER TABLE dbo.AbpUsers ADD PreviousPasswordHashes nvarchar(max) NULL;
+    PRINT '[6] Đã thêm AbpUsers.PreviousPasswordHashes.';
+END
+ELSE PRINT '[6] PreviousPasswordHashes đã có — bỏ qua.';
+
+-- =============================================================================
+-- BƯỚC 7 — Đóng dấu 9 migration còn lại
 --   Sau bước này `dotnet ef database update` sẽ báo "already up to date".
 -- =============================================================================
 DECLARE @applied TABLE (MigrationId nvarchar(150));
@@ -215,7 +226,8 @@ INSERT INTO @applied (MigrationId) VALUES
     (N'20260708095623_Add_Reverse_Layout'),
     (N'20260709021823_Add_FormOnly'),
     (N'20260714025730_Add_LastPasswordChangeTime'),
-    (N'20260715022326_Add_LastFailedLoginAttemptTime');
+    (N'20260715022326_Add_LastFailedLoginAttemptTime'),
+    (N'20261126150000_AddAdminPasswordHistory');
 
 INSERT INTO dbo.__EFMigrationsHistory (MigrationId, ProductVersion)
 SELECT a.MigrationId, N'5.0.0'
@@ -223,7 +235,7 @@ FROM @applied a
 WHERE NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory h
                   WHERE h.MigrationId = a.MigrationId);
 
-PRINT '[6] Đã đóng dấu ' + CONVERT(nvarchar(10), @@ROWCOUNT) + ' migration.';
+PRINT '[7] Đã đóng dấu ' + CONVERT(nvarchar(10), @@ROWCOUNT) + ' migration.';
 
 COMMIT TRANSACTION;
 PRINT '=== HOÀN TẤT — ĐÃ COMMIT ===';
